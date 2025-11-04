@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
-import { EmailValidator, FormBuilder, Validators } from '@angular/forms';
+import { Component, Input, SimpleChanges } from '@angular/core';
+import { FormBuilder, Validators } from '@angular/forms';
 import { PersonasApiService } from 'src/app/services/personas-api.service';
+import { Personas } from 'src/app/services/personas.interface';
 
 @Component({
   selector: 'app-form',
@@ -9,7 +10,7 @@ import { PersonasApiService } from 'src/app/services/personas-api.service';
       <section class="d-flex justify-content-between align-items-center">
         <h4 class="m-0 p-0 fw-bold fs-5">Listado de Personas</h4>
         <button
-          (click)="toggleForm = !toggleForm"
+          (click)="toggleForm = !toggleForm; resetForm()"
           class="btn btn-primary text-white fw-bold"
         >
           Añadir Nuevo Estudiante
@@ -38,7 +39,6 @@ import { PersonasApiService } from 'src/app/services/personas-api.service';
                     : 'is-valid'
                 "
               />
-
               <ng-template
                 [ngIf]="
                   formPersonas.get('dni')?.invalid &&
@@ -67,7 +67,6 @@ import { PersonasApiService } from 'src/app/services/personas-api.service';
                     : 'is-valid'
                 "
               />
-
               <ng-template
                 [ngIf]="
                   formPersonas.get('nomap')?.invalid &&
@@ -143,15 +142,18 @@ import { PersonasApiService } from 'src/app/services/personas-api.service';
 
       <article class="row mt-3">
         <section class="col-12">
-          <button class="btn btn-primary me-3" (click)="postPersonas()">
-            Guardar Estudiante
+          <button
+            class="btn btn-primary me-3"
+            [disabled]="formPersonas.invalid"
+            (click)="guardarPersona()"
+          >
+            {{ modoEdicion ? 'Actualizar' : 'Guardar' }} Estudiante
           </button>
-          <button (click)="toggleForm = !toggleForm" class="btn btn-danger">
+          <button (click)="cancelar()" class="btn btn-danger">
             Cancelar
           </button>
         </section>
       </article>
-      <!--<pre>{{ formPersonas.value | json }}</pre>-->
     </form>
 
     <hr class="container" *ngIf="toggleForm" />
@@ -160,12 +162,10 @@ import { PersonasApiService } from 'src/app/services/personas-api.service';
 })
 export class FormComponent {
   toggleForm: boolean = false;
-  personas: any[] | undefined;
+  modoEdicion: boolean = false;
 
-  constructor(
-    private fb: FormBuilder,
-    private perService: PersonasApiService
-  ) {}
+  // Input para recibir persona desde el padre
+  @Input() personaEditar?: Personas;
 
   formPersonas = this.fb.group({
     dni: ['', [Validators.required, Validators.minLength(8)]],
@@ -177,39 +177,82 @@ export class FormComponent {
     fecnac: ['', [Validators.required]],
   });
 
-  ngOnInit() {
-    this.showPersonas();
+  constructor(
+    private fb: FormBuilder,
+    private perService: PersonasApiService
+  ) { }
+
+  // Detecta cambios en el Input personaEditar
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['personaEditar'] && this.personaEditar) {
+      this.modoEdicion = true;
+      this.toggleForm = true;
+
+      // Pre-carga el formulario con los datos
+      this.formPersonas.patchValue({
+        dni: this.personaEditar.per_dni.toString(),
+        nomap: this.personaEditar.per_nomap,
+        email: this.personaEditar.per_email,
+        fecnac: this.formatDate(this.personaEditar.per_fecnac),
+      });
+
+      // Scroll al formulario
+      setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 100);
+    }
   }
 
-  isFormVisible: boolean = false;
-
-  //Get Data
-  showPersonas() {
-    this.perService.getPersonas().subscribe((data) => {
-      this.personas = data;
-      console.log(this.personas);
-    });
+  // Formatea la fecha para el input type="date"
+  formatDate(date: Date | string): string {
+    const d = new Date(date);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
 
-  //Post Data
-  postPersonas() {
-    const formPersonasJSON = {
-      per_dni: this.formPersonas.value.dni,
-      per_nomap: this.formPersonas.value.nomap,
-      per_email: this.formPersonas.value.email,
-      per_fecnac: this.formPersonas.value.fecnac,
+  // Guarda (crear o actualizar)
+  // Guarda (crear o actualizar)
+  guardarPersona() {
+    if (this.formPersonas.invalid) {
+      alert('Por favor complete todos los campos correctamente');
+      return;
+    }
+
+    const formData: Partial<Personas> = {
+      per_dni: Number(this.formPersonas.value.dni),
+      per_nomap: this.formPersonas.value.nomap as string,
+      per_email: this.formPersonas.value.email as string,
+      per_fecnac: this.formPersonas.value.fecnac as any,
     };
 
-    this.perService.postPersonas(formPersonasJSON).subscribe(() => {
-      alert('Usuario guardado correctamente');
-      this.formPersonas.reset();
-      this.toggleForm = false;
-    });
+    if (this.modoEdicion && this.personaEditar) {
+      // Actualizar
+      this.perService.editPersonas(this.personaEditar.per_id, formData)
+        .subscribe(() => {
+          alert('Usuario actualizado correctamente');
+          this.resetForm();
+        });
+    } else {
+      // Crear
+      this.perService.postPersonas(formData).subscribe(() => {
+        alert('Usuario guardado correctamente');
+        this.resetForm();
+      });
+    }
   }
 
-  showForm() {
-    this.isFormVisible = !this.isFormVisible;
+  // Resetea el formulario
+  resetForm() {
+    this.formPersonas.reset();
+    this.modoEdicion = false;
+    this.personaEditar = undefined;
   }
 
-  Personas: Array<any> = [];
+  // Cancela la operación
+  cancelar() {
+    this.toggleForm = false;
+    this.resetForm();
+  }
 }

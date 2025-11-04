@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, EventEmitter, Output } from '@angular/core';
 import { PersonasApiService } from 'src/app/services/personas-api.service';
 import { Personas } from 'src/app/services/personas.interface';
 
@@ -46,6 +46,9 @@ import { Personas } from 'src/app/services/personas.interface';
 export class TableComponent {
   personas: Personas[] = [];
 
+  // Output para emitir persona al componente padre
+  @Output() onEditar = new EventEmitter<Personas>();
+
   constructor(private perService: PersonasApiService) { }
 
   ngOnInit(): void {
@@ -55,21 +58,15 @@ export class TableComponent {
   }
 
   deletePersonas(idPersona: number) {
-    this.perService.deletePersonas(idPersona).subscribe(() => {
-      alert('Usuario eliminado correctamente');
-      // Ya no necesitás reload()
-    });
+    if (confirm('¿Estás seguro de eliminar este registro?')) {
+      this.perService.deletePersonas(idPersona).subscribe(() => {
+        alert('Usuario eliminado correctamente');
+      });
+    }
   }
 
+  // Emite la persona seleccionada al padre
   editarPersonas(persona: Personas) {
-    // Ejemplo básico con prompt (después podés usar un modal/formulario)
-    const nuevoNombre = prompt('Nuevo nombre:', persona.per_nomap);
-
-    if (nuevoNombre) {
-      this.perService.editPersonas(persona.per_id, { per_nomap: nuevoNombre })
-        .subscribe(() => {
-          alert('Usuario actualizado correctamente');
-        });
-    }
+    this.onEditar.emit(persona);
   }
 }
